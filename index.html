@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Cube Solar System</title>
+    <style>
+        body { margin: 0; background-color: black; color: white; text-align: center; }
+        canvas { border: 1px solid white; display: block; margin: auto; }
+        #playpause { margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h2>Cube Solar System</h2>
+    <canvas id="glcanvas" width="800" height="600" tabindex="1"></canvas><br>
+    <button id="playpause">Play/Pause</button>
+    <button id="toggleOrbits">Toggle Orbits</button>
+    <button id="toggleView">Switch View</button>
+
+
+
+    <script src="https://cdn.jsdelivr.net/npm/gl-matrix@3.4.3/gl-matrix-min.js"></script>
+    <script src="Planet.js"></script>
+    <script src="Ship.js"></script>
+    <script src="Solar.js"></script>
+    <script src="Ring.js"></script>
+
+    <script id="vertex-shader" type="x-shader/x-vertex">
+        attribute vec3 a_Position;
+        attribute vec3 a_Normal;
+        attribute vec2 a_TexCoord;
+        
+        uniform mat4 u_ModelMatrix;
+        uniform mat4 u_ViewMatrix;
+        uniform mat4 u_ProjectionMatrix;
+        
+        uniform vec3 u_LightPosition;
+        uniform vec3 u_AmbientColor;
+        uniform vec3 u_DiffuseColor;
+        uniform vec3 u_SpecularColor;
+        uniform float u_Shininess;
+        
+        varying vec3 v_Color;
+        varying vec2 v_TexCoord;
+        
+        void main(void) {
+            vec4 worldPos = u_ModelMatrix * vec4(a_Position, 1.0);
+            vec3 normal = normalize(mat3(u_ModelMatrix) * a_Normal);
+            vec3 lightDir = normalize(u_LightPosition - worldPos.xyz);
+            vec3 viewDir = normalize(-worldPos.xyz);
+            vec3 reflectDir = reflect(-lightDir, normal);
+        
+            float diff = max(dot(normal, lightDir), 0.0);
+            float spec = pow(max(dot(viewDir, reflectDir), 0.0), u_Shininess);
+        
+            vec3 ambient = u_AmbientColor;
+            vec3 diffuse = u_DiffuseColor * diff;
+            vec3 specular = u_SpecularColor * spec;
+        
+            v_Color = ambient + diffuse + specular;
+            v_TexCoord = a_TexCoord;
+        
+            gl_Position = u_ProjectionMatrix * u_ViewMatrix * worldPos;
+        }
+    </script>
+
+    <script id="fragment-shader" type="x-shader/x-fragment">
+        precision mediump float;
+
+        varying vec3 v_Color;
+        varying vec2 v_TexCoord;
+
+        uniform sampler2D u_Texture;
+
+        void main(void) {
+            vec4 texColor = texture2D(u_Texture, v_TexCoord);
+            vec3 litColor = texColor.rgb * v_Color + texColor.rgb * 0.2; // boost base visibility
+            gl_FragColor = vec4(litColor, texColor.a);
+        }
+        </script>
+
+    <script>
+        function getShader(gl, id) {
+            const shaderScript = document.getElementById(id);
+            const source = shaderScript.text;
+            const type = shaderScript.type === "x-shader/x-vertex"
+                ? gl.VERTEX_SHADER : gl.FRAGMENT_SHADER;
+
+            const shader = gl.createShader(type);
+            gl.shaderSource(shader, source);
+            gl.compileShader(shader);
+
+            if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+                alert("Shader error: " + gl.getShaderInfoLog(shader));
+                return null;
+            }
+
+            return shader;
+        }
+
+        function initWebGL() {
+            const canvas = document.getElementById("glcanvas");
+            const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+            if (!gl) {
+                alert("WebGL not supported.");
+                return;
+            }
+
+            const vs = getShader(gl, "vertex-shader");
+            const fs = getShader(gl, "fragment-shader");
+
+            const shaderProgram = gl.createProgram();
+            gl.attachShader(shaderProgram, vs);
+            gl.attachShader(shaderProgram, fs);
+            gl.linkProgram(shaderProgram);
+
+            if (!gl.getProgramParameter(shaderProgram, gl.LINK_STATUS)) {
+                alert("Could not link shader program.");
+                return;
+            }
+
+            gl.useProgram(shaderProgram);
+            gl.clearColor(0, 0, 0, 1);
+            gl.enable(gl.DEPTH_TEST);
+            canvas.focus(); 
+
+            new Solar(gl, shaderProgram, canvas);
+        }
+
+        window.onload = initWebGL;
+    </script>
+</body>
+</html>
